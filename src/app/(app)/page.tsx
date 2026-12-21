@@ -20,6 +20,7 @@ type Dash = {
 
 export default async function Today({ searchParams }: { searchParams: Promise<{ outlet?: string }> }) {
   const s = await requireSession();
+  const now = new Date().getTime();
   const supabase = await supabaseServer();
   const { outlet: outletParam } = await searchParams;
   const mf = { currency: s.org.currency_code, locale: s.org.locale };
@@ -105,7 +106,7 @@ export default async function Today({ searchParams }: { searchParams: Promise<{ 
                       <p className="text-ink-3">{d.outlet_name}. {last ? `Counted ${ago(last)}` : "Not counted yet"}.</p>
                     </div>
                     {o ? <Link href={`/count/${o.id}`}><Chip tone="live">Count open</Chip></Link>
-                      : last && Date.now() - new Date(last).getTime() > s.org.count_overdue_days * 86400000 ? <Chip tone="hold">Count due</Chip> : <Chip tone="ok">Up to date</Chip>}
+                      : last && now - new Date(last).getTime() > s.org.count_overdue_days * 86400000 ? <Chip tone="hold">Count due</Chip> : <Chip tone="ok">Up to date</Chip>}
                   </li>
                 );
               })}
@@ -171,7 +172,7 @@ function ManagementView({ s, dash, outlet, managerOutlet, recent }: { s: Session
         <div className="mt-6 grid grid-cols-2 lg:grid-cols-5 gap-x-6 gap-y-8 border-y border-line py-6">
           <Figure label="Stock on hand" value={money(dash.inventory_value, mf, { compact: true })} note={`${dash.items} items`} />
           <Figure label="Purchases" value={money(dash.purchases, mf, { compact: true })} note={purchasesDelta === null ? "No earlier period" : `${purchasesDelta > 0 ? "+" : ""}${purchasesDelta}% vs previous 30 days`} />
-          <Figure label="Wastage reported" value={money(dash.wastage, mf, { compact: true })} tone="short"
+          <Figure label="Wastage reported" value={money(dash.wastage, mf, { compact: true })} tone={Number(dash.wastage) > 0 ? "short" : undefined}
             note={Number(dash.purchases) > 0 ? `${((Number(dash.wastage) / Number(dash.purchases)) * 100).toFixed(1)}% of purchases` : undefined} />
           <Figure label="Unexplained variance" value={money(dash.unexplained, mf, { compact: true })} tone={Number(dash.unexplained) > 0 ? "short" : undefined}
             note={`${dash.discrepancies} flagged count lines`} />
@@ -197,6 +198,11 @@ function ManagementView({ s, dash, outlet, managerOutlet, recent }: { s: Session
 
       <section>
         <h2 className="t-title text-2xl">Departments</h2>
+        {dash.departments.length === 0 ? (
+          <p className="mt-3 text-ink-2 max-w-prose">
+            No department holds any stock yet. <Link href="/settings?tab=catalogue" className="font-semibold text-ink underline underline-offset-4">Add your items</Link> and say where each one is kept, then they show up here.
+          </p>
+        ) : (
         <div className="mt-4 overflow-x-auto -mx-4 px-4">
           <table className="w-full min-w-[720px] text-left">
             <thead className="text-ink-3 t-label">
@@ -227,6 +233,7 @@ function ManagementView({ s, dash, outlet, managerOutlet, recent }: { s: Session
             </tbody>
           </table>
         </div>
+        )}
       </section>
 
       {dash.suppliers.length > 0 && (

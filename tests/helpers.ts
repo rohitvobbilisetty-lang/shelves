@@ -50,7 +50,18 @@ export type Q = {
   val: <R = any>(sql: string, p?: unknown[]) => Promise<R>;
 };
 export function makeQ(c: Client): Q {
-  const rows = async (sql: string, p: unknown[] = []) => (await c.query(sql, p)).rows;
+  // each statement runs in a savepoint, so a test can expect one to fail and carry on in the same transaction
+  const rows = async (sql: string, p: unknown[] = []) => {
+    await c.query("savepoint stmt");
+    try {
+      const r = (await c.query(sql, p)).rows;
+      await c.query("release savepoint stmt");
+      return r;
+    } catch (e) {
+      await c.query("rollback to savepoint stmt");
+      throw e;
+    }
+  };
   return {
     rows,
     one: async (sql, p) => (await rows(sql, p))[0],

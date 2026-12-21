@@ -1,5 +1,5 @@
 "use client";
-import { useActionState, useState } from "react";
+import { startTransition, useActionState, useState } from "react";
 import { transferStock } from "../actions";
 import { Button } from "@/components/ui";
 
@@ -13,7 +13,7 @@ export function TransferForm({ from, to, unit }: { from: { id: string; label: st
   if (!open) return <Button tone="outline" size="sm" className="mt-3" onClick={() => setOpen(true)}>Move stock to another location</Button>;
   if (state?.ok) return <p className="mt-3 text-ok font-semibold" role="status">Moved. Both locations are updated in the ledger.</p>;
   return (
-    <form action={action} className="mt-4 grid gap-3 sm:grid-cols-[1fr_1fr_8rem_auto] items-end rounded-tile border border-line-2 bg-plate p-4">
+    <form onSubmit={(e) => { e.preventDefault(); const data = new FormData(e.currentTarget, (e.nativeEvent as SubmitEvent).submitter); startTransition(() => action(data)); }} className="mt-4 grid gap-3 sm:grid-cols-[1fr_1fr_8rem_auto] items-end rounded-tile border border-line-2 bg-plate p-4">
       <input type="hidden" name="client_ref" value={ref} />
       <label className="text-sm font-semibold">From
         <select name="from" className={sel} value={src} onChange={(e) => setSrc(e.target.value)}>{from.map((f) => <option key={f.id} value={f.id}>{f.label}</option>)}</select>

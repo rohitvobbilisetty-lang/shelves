@@ -36,7 +36,8 @@ export function CountSheet({ session, initialRows, mf, me }: { session: Session;
   const [online, setOnline] = useState(true);
   const timers = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
   const editsRef = useRef(edits);
-  editsRef.current = edits;
+  // timers read the latest edits through this ref; keep it in step after each render
+  useEffect(() => { editsRef.current = edits; }, [edits]);
   const readonly = session.status !== "in_progress";
   const storeKey = `shelves:count:${session.id}`;
   const sb = supabaseBrowser();
@@ -100,6 +101,8 @@ export function CountSheet({ session, initialRows, mf, me }: { session: Session;
     if (raw) {
       try {
         const restored = JSON.parse(raw) as Record<string, Edit>;
+        // unsaved counts live in localStorage, which only exists after mount
+        // eslint-disable-next-line react-hooks/set-state-in-effect
         setEdits((x) => ({ ...restored, ...x }));
         Object.keys(restored).forEach((sp) => schedule(sp, 300));
       } catch { localStorage.removeItem(storeKey); }

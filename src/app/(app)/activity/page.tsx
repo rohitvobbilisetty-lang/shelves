@@ -45,7 +45,10 @@ export default async function ActivityPage({ searchParams }: { searchParams: Pro
   const params = new URLSearchParams(Object.entries(sp).filter(([k, v]) => v && k !== "event") as [string, string][]);
   const link = (extra: Record<string, string | null>) => {
     const p = new URLSearchParams(params);
-    for (const [k, v] of Object.entries(extra)) v === null ? p.delete(k) : p.set(k, v);
+    for (const [k, v] of Object.entries(extra)) {
+      if (v === null) p.delete(k);
+      else p.set(k, v);
+    }
     const str = p.toString();
     return `/activity${str ? `?${str}` : ""}`;
   };

@@ -1,5 +1,5 @@
 "use client";
-import { useActionState, useState } from "react";
+import { startTransition, useActionState, useState } from "react";
 import { decideIncident } from "./actions";
 import { Button } from "@/components/ui";
 
@@ -7,7 +7,7 @@ export function DecisionForm({ id }: { id: string }) {
   const [state, action, pending] = useActionState(decideIncident, null);
   const [rejecting, setRejecting] = useState(false);
   return (
-    <form action={action} className="mt-4 border-t border-line pt-4">
+    <form onSubmit={(e) => { e.preventDefault(); const data = new FormData(e.currentTarget, (e.nativeEvent as SubmitEvent).submitter); startTransition(() => action(data)); }} className="mt-4 border-t border-line pt-4">
       <input type="hidden" name="id" value={id} />
       <label className="block">
         <span className="t-label text-ink-2">{rejecting ? "Why are you rejecting it? (required)" : "Note (optional)"}</span>

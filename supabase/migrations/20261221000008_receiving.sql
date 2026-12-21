@@ -251,7 +251,7 @@ begin
   perform set_config('shelves.posting_receipt', 'on', true);
 
   for l in
-    select rl.*, i.name as item_name, i.purchase_factor, sp.department_id as sp_dept, pol.ordered_qty as po_ordered
+    select rl.*, i.name as item_name, i.stock_unit as item_unit, i.purchase_factor, sp.department_id as sp_dept, sp.item_id as sp_item, sp.org_id as sp_org, pol.ordered_qty as po_ordered
       from public.receipt_lines rl
       join public.items i on i.id = rl.item_id
       join public.stock_points sp on sp.id = rl.stock_point_id
@@ -259,6 +259,9 @@ begin
      where rl.receipt_id = r.id and rl.match_status = 'confirmed'
      order by rl.line_no
   loop
+    if l.sp_item <> l.item_id or l.sp_org <> r.org_id then
+      raise exception 'Line % points at the wrong stock location for %', l.line_no, l.item_name using errcode = '22023';
+    end if;
     if l.sp_dept <> r.department_id then
       perform app.require(app.can_receive(l.sp_dept), 'You cannot receive into ' || l.item_name || '''s department');
     end if;
@@ -285,7 +288,7 @@ begin
 
     if v_invoice_stock <> l.received_qty or l.damaged_qty > 0 or l.is_substitution
        or (l.po_ordered is not null and l.received_qty < l.po_ordered) then
-      v_issues := v_issues || jsonb_build_object('item_id', l.item_id, 'name', l.item_name,
+      v_issues := v_issues || jsonb_build_object('item_id', l.item_id, 'name', l.item_name, 'unit', l.item_unit,
         'invoiced', v_invoice_stock, 'received', l.received_qty, 'damaged', l.damaged_qty,
         'ordered', l.po_ordered, 'substitution', l.is_substitution,
         'kind', case when l.is_substitution then 'substitution'
@@ -338,10 +341,10 @@ begin
       'Delivery mismatch from ' || sup.name,
       (select string_agg((x->>'name') || ' ' || case x->>'kind'
            when 'substitution' then 'substituted'
-           when 'damaged' then app.fmt_num((x->>'damaged')::numeric) || ' damaged'
-           when 'short' then app.fmt_num((x->>'invoiced')::numeric - (x->>'received')::numeric) || ' short of invoice'
-           when 'excess' then app.fmt_num((x->>'received')::numeric - (x->>'invoiced')::numeric) || ' more than invoiced'
-           else app.fmt_num((x->>'ordered')::numeric - (x->>'received')::numeric) || ' short of order' end, ', ')
+           when 'damaged' then app.fmt_num((x->>'damaged')::numeric) || ' ' || (x->>'unit') || ' damaged'
+           when 'short' then app.fmt_num((x->>'invoiced')::numeric - (x->>'received')::numeric) || ' ' || (x->>'unit') || ' short of invoice'
+           when 'excess' then app.fmt_num((x->>'received')::numeric - (x->>'invoiced')::numeric) || ' ' || (x->>'unit') || ' more than invoiced'
+           else app.fmt_num((x->>'ordered')::numeric - (x->>'received')::numeric) || ' ' || (x->>'unit') || ' short of order' end, ', ')
          from jsonb_array_elements(v_issues) x),
       'warning', 'posted', 'receipt', r.id,
       (select array_agg((x->>'item_id')::uuid) from jsonb_array_elements(v_issues) x), null, r.document_id,
