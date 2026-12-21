@@ -99,6 +99,25 @@ create trigger notification_guard before update or delete on public.notification
 -- ---------------------------------------------------------------------------
 -- Emit an event (idempotent). Returns the event id, existing or new.
 -- ---------------------------------------------------------------------------
+-- Human-readable numbers for event text. Events are written once and never edited,
+-- so their wording has to be right at the moment they are logged.
+create or replace function app.fmt_num(p numeric) returns text
+language sql immutable as $$
+  select case when p is null then '—'
+              else regexp_replace(to_char(p, 'FM999G999G999G990D9999'), '\.$', '') end
+$$;
+
+create or replace function app.fmt_money(p_org uuid, p numeric) returns text
+language sql stable as $$
+  select case when p is null then '—' else
+    coalesce((select case currency_code when 'INR' then '₹' when 'USD' then '$' when 'EUR' then '€' when 'GBP' then '£'
+                  when 'JPY' then '¥' when 'AUD' then 'A$' when 'SGD' then 'S$' else currency_code || ' ' end
+              from public.organisations where id = p_org), '')
+    || case when abs(p) >= 100 then to_char(round(p), 'FM999G999G999G990')
+            else to_char(p, 'FM999G990D00') end
+  end
+$$;
+
 create or replace function app.log_activity(
   p_org uuid, p_outlet uuid, p_dept uuid, p_actor uuid,
   p_event_type text, p_category text, p_title text, p_description text,

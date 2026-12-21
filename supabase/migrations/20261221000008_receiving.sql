@@ -324,9 +324,9 @@ begin
   end if;
 
   v_event := app.log_activity(r.org_id, r.outlet_id, r.department_id, auth.uid(), 'receiving.posted', 'receiving',
-    'Delivery received · ' || sup.name,
-    'Invoice ' || r.invoice_number || ' · ' || v_lines || ' line' || case when v_lines = 1 then '' else 's' end ||
-      case when jsonb_array_length(v_issues) > 0 then ' · ' || jsonb_array_length(v_issues) || ' discrepanc' ||
+    'Delivery received from ' || sup.name,
+    'Invoice ' || r.invoice_number || ', ' || v_lines || ' line' || case when v_lines = 1 then '' else 's' end ||
+      case when jsonb_array_length(v_issues) > 0 then ', ' || jsonb_array_length(v_issues) || ' discrepanc' ||
         case when jsonb_array_length(v_issues) = 1 then 'y' else 'ies' end else '' end,
     'info', 'posted', 'receipt', r.id, v_item_ids, null, r.document_id,
     jsonb_build_object('value', v_value, 'invoice_total', r.invoice_total, 'lines', v_lines, 'po_id', r.po_id,
@@ -335,15 +335,21 @@ begin
 
   if jsonb_array_length(v_issues) > 0 then
     perform app.log_activity(r.org_id, r.outlet_id, r.department_id, auth.uid(), 'receiving.mismatch', 'receiving',
-      'Delivery mismatch · ' || sup.name,
-      (select string_agg((x->>'name') || ' (' || (x->>'kind') || ')', ', ') from jsonb_array_elements(v_issues) x),
+      'Delivery mismatch from ' || sup.name,
+      (select string_agg((x->>'name') || ' ' || case x->>'kind'
+           when 'substitution' then 'substituted'
+           when 'damaged' then app.fmt_num((x->>'damaged')::numeric) || ' damaged'
+           when 'short' then app.fmt_num((x->>'invoiced')::numeric - (x->>'received')::numeric) || ' short of invoice'
+           when 'excess' then app.fmt_num((x->>'received')::numeric - (x->>'invoiced')::numeric) || ' more than invoiced'
+           else app.fmt_num((x->>'ordered')::numeric - (x->>'received')::numeric) || ' short of order' end, ', ')
+         from jsonb_array_elements(v_issues) x),
       'warning', 'posted', 'receipt', r.id,
       (select array_agg((x->>'item_id')::uuid) from jsonb_array_elements(v_issues) x), null, r.document_id,
       jsonb_build_object('issues', v_issues), 'receiving.mismatch:' || r.id, v_event);
   end if;
   if po.id is not null and po.status = 'partially_received' then
     perform app.log_activity(r.org_id, r.outlet_id, r.department_id, auth.uid(), 'receiving.partial', 'purchasing',
-      'Partial delivery · ' || po.po_number, 'Outstanding quantities remain open on the order',
+      'Partial delivery on ' || po.po_number, 'Outstanding quantities remain open on the order',
       'notice', 'partially_received', 'purchase_order', po.id, v_item_ids, null, r.document_id,
       jsonb_build_object('receipt_id', r.id), 'receiving.partial:' || r.id, v_event);
   end if;
@@ -374,7 +380,7 @@ begin
   end if;
   select name into sup from public.suppliers where id = r.supplier_id;
   perform app.log_activity(r.org_id, r.outlet_id, r.department_id, auth.uid(), 'receiving.reversed', 'receiving',
-    'Receipt reversed · ' || sup || ' · ' || r.invoice_number, p_reason, 'warning', 'cancelled', 'receipt', r.id,
+    'Receipt reversed: ' || sup || ' invoice ' || r.invoice_number, p_reason, 'warning', 'cancelled', 'receipt', r.id,
     '{}', null, r.document_id, '{}', 'receiving.reversed:' || r.id,
     (select id from public.activity_events where idempotency_key = 'receiving.posted:' || r.id));
 end $$;
@@ -457,7 +463,7 @@ begin
   end loop;
   if v_n = 0 then raise exception 'A purchase order needs at least one line' using errcode = '22023'; end if;
   perform app.log_activity(d.org_id, d.outlet_id, d.id, auth.uid(), 'purchasing.po_created', 'purchasing',
-    'Purchase order ' || trim(p_po_number) || ' · ' || v_sup, v_n || ' line' || case when v_n = 1 then '' else 's' end,
+    'Purchase order ' || trim(p_po_number) || ' to ' || v_sup, v_n || ' line' || case when v_n = 1 then '' else 's' end,
     'info', 'sent', 'purchase_order', v_id,
     (select array_agg(item_id) from public.purchase_order_lines where po_id = v_id), null, null,
     jsonb_build_object('value', round(v_value, 2), 'supplier_id', p_supplier), 'po.created:' || v_id);

@@ -63,8 +63,8 @@ describe("role based visibility", () => {
     const kitchenEvents = (q: any) => q.rows("select * from activity_events where department_id=$1", [a.kitchen]);
     expect(await asUser(c, a.barista.id, kitchenEvents)).toHaveLength(0);
     expect(await asUser(c, a.barista.id, (q) => q.rows("select * from stock_balances where stock_point_id=$1", [a.spButter]))).toHaveLength(0);
-    expect((await asUser(c, a.manager.id, kitchenEvents)).length).toBeGreaterThan(0);
-    expect((await asUser(c, a.owner.id, kitchenEvents)).length).toBeGreaterThan(0);
+    expect((await asUser(c, a.manager.id, kitchenEvents) as unknown[]).length).toBeGreaterThan(0);
+    expect((await asUser(c, a.owner.id, kitchenEvents) as unknown[]).length).toBeGreaterThan(0);
     // staff cannot count another department
     await expectError(asUser(c, a.barista.id, (q) => q.rows("select public.start_count($1)", [a.kitchen])), /not assigned/);
   });

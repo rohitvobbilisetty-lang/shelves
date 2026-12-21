@@ -155,9 +155,10 @@ begin
   select name into v_dept from public.departments where id = sp.department_id;
   perform app.log_activity(sp.org_id, sp.outlet_id, sp.department_id, auth.uid(),
     'incident.reported', 'incident',
-    app.reason_label(p_reason) || ' · ' || itm.name,
-    trim(trailing '.' from trim(to_char(p_qty, 'FM999999990.####'))) || ' ' || coalesce(p_unit, itm.stock_unit)
-      || coalesce(' — ' || nullif(trim(p_description), ''), ''),
+    app.reason_label(p_reason) || ': ' || itm.name,
+    coalesce(nullif(concat_ws(' — ',
+        case when p_qty > 0 then app.fmt_num(p_qty) || ' ' || coalesce(p_unit, itm.stock_unit) end,
+        nullif(trim(p_description), '')), ''), 'No quantity recorded'),
     case when v_value >= org.incident_approval_threshold * 2 then 'critical'
          when v_value >= org.incident_approval_threshold then 'warning'
          else 'info' end::public.activity_severity,
@@ -168,8 +169,8 @@ begin
 
   if v_status = 'pending_approval' then
     perform app.log_activity(sp.org_id, sp.outlet_id, sp.department_id, auth.uid(),
-      'approval.requested', 'approval', 'Approval needed · ' || itm.name,
-      v_needs || ' (' || app.reason_label(p_reason) || ', ' || v_value || ')',
+      'approval.requested', 'approval', 'Approval needed for ' || itm.name,
+      v_needs || case when p_reason = 'missing_inventory' then '' else ': ' || lower(app.reason_label(p_reason)) end || case when v_value > 0 then ', ' || app.fmt_money(sp.org_id, v_value) else '' end,
       'notice', 'pending_approval', 'incident', v_id, array[itm.id], null, null,
       jsonb_build_object('value', v_value), 'approval.requested:incident:' || v_id);
   end if;
@@ -210,7 +211,7 @@ begin
   select id into v_req from public.activity_events where idempotency_key = 'approval.requested:incident:' || inc.id;
   perform app.log_activity(inc.org_id, inc.outlet_id, inc.department_id, auth.uid(),
     'approval.decided', 'approval',
-    case when p_approve then 'Approved · ' else 'Rejected · ' end || app.reason_label(inc.reason) || ' · ' || v_item,
+    case when p_approve then 'Approved: ' else 'Rejected: ' end || lower(app.reason_label(inc.reason)) || ', ' || v_item,
     p_note, case when p_approve then 'info' else 'notice' end::public.activity_severity,
     case when p_approve then 'approved' else 'rejected' end, 'incident', inc.id, array[inc.item_id], v_mid, null,
     jsonb_build_object('value', inc.estimated_value, 'qty', inc.qty, 'approved', p_approve,
@@ -238,7 +239,7 @@ begin
   select name into v_item from public.items where id = a.item_id;
   perform app.log_activity(a.org_id, sp.outlet_id, sp.department_id, auth.uid(),
     case when p_maintenance is distinct from a.maintenance_status then 'asset.maintenance' else 'asset.condition_changed' end,
-    'asset', v_item || ' (' || a.asset_tag || ') · ' || coalesce(p_condition, a.condition) || ' / ' || coalesce(p_maintenance, a.maintenance_status),
+    'asset', v_item || ' (' || a.asset_tag || ') ' || replace(coalesce(p_condition, a.condition), '_', ' ') || ', ' || replace(coalesce(p_maintenance, a.maintenance_status), '_', ' '),
     p_note,
     case when coalesce(p_condition, a.condition) in ('damaged','out_of_service') then 'warning' else 'info' end::public.activity_severity,
     coalesce(p_condition, a.condition), 'asset', a.id, array[a.item_id], null, null,

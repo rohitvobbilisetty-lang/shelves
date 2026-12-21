@@ -154,7 +154,7 @@ begin
 
   if v_new then
     perform app.log_activity(d.org_id, d.outlet_id, d.id, auth.uid(), 'count.started', 'count',
-      'Count started · ' || d.name, null, 'info', 'in_progress', 'count_session', v_id,
+      d.name || ' count started', null, 'info', 'in_progress', 'count_session', v_id,
       '{}', null, null, '{}', 'count.started:' || v_id);
   end if;
   return v_id;
@@ -291,7 +291,7 @@ begin
   perform set_config('shelves.posting_count', 'on', true);
 
   for l in
-    select cl.*, i.name as item_name, i.id as item_id
+    select cl.*, i.name as item_name, i.id as item_id, i.stock_unit as item_unit
       from public.count_lines cl
       join public.stock_points sp on sp.id = cl.stock_point_id
       join public.items i on i.id = sp.item_id
@@ -317,7 +317,7 @@ begin
     v_abs := v_abs + abs(v_val);
     if v_flag then
       v_flagged := v_flagged + 1;
-      v_flag_items := v_flag_items || jsonb_build_object('item_id', l.item_id, 'name', l.item_name,
+      v_flag_items := v_flag_items || jsonb_build_object('item_id', l.item_id, 'name', l.item_name, 'unit', l.item_unit,
         'expected', l.expected_qty, 'counted', l.counted_qty, 'variance', v_var, 'value', v_val, 'note', l.note,
         'expected_usage', l.expected_usage, 'unexplained', v_var + coalesce(l.expected_usage, 0),
         'unexplained_value', round((v_var + coalesce(l.expected_usage, 0)) * l.avg_cost, 2));
@@ -334,7 +334,7 @@ begin
    where id = s.id;
 
   v_event := app.log_activity(s.org_id, s.outlet_id, s.department_id, auth.uid(), 'count.submitted', 'count',
-    'Count submitted · ' || d.name,
+    d.name || ' count submitted',
     v_counted || ' of ' || v_total || ' items counted' ||
       case when v_flagged > 0 then ', ' || v_flagged || ' discrepanc' || case when v_flagged = 1 then 'y' else 'ies' end else '' end,
     'info', 'submitted', 'count_session', s.id, v_item_ids, null, null,
@@ -344,9 +344,9 @@ begin
 
   if v_flagged > 0 then
     perform app.log_activity(s.org_id, s.outlet_id, s.department_id, auth.uid(), 'count.discrepancy', 'count',
-      v_flagged || ' stock discrepanc' || case when v_flagged = 1 then 'y' else 'ies' end || ' · ' || d.name,
-      (select string_agg((x->>'name') || ' ' || case when (x->>'unexplained')::numeric > 0 then '+' else '' end
-              || rtrim(rtrim(trim(to_char((x->>'unexplained')::numeric, 'FM999999990.####')), '0'), '.'), ', ')
+      v_flagged || ' stock discrepanc' || case when v_flagged = 1 then 'y' else 'ies' end || ' in ' || d.name,
+      (select string_agg((x->>'name') || ' ' || app.fmt_num(abs((x->>'unexplained')::numeric)) || ' ' || (x->>'unit')
+              || case when (x->>'unexplained')::numeric > 0 then ' more than expected' else ' missing' end, ', ')
          from jsonb_array_elements(v_flag_items) x),
       case when (select sum(abs((x->>'unexplained_value')::numeric)) from jsonb_array_elements(v_flag_items) x)
                 >= (select count_variance_value * 5 from public.organisations where id = s.org_id)
@@ -373,6 +373,6 @@ begin
          note = nullif(trim(p_reason), '') where id = s.id;
   select * into d from public.departments where id = s.department_id;
   perform app.log_activity(s.org_id, s.outlet_id, s.department_id, auth.uid(), 'count.cancelled', 'count',
-    'Count discarded · ' || d.name, p_reason, 'info', 'cancelled', 'count_session', s.id,
+    d.name || ' count discarded', p_reason, 'info', 'cancelled', 'count_session', s.id,
     '{}', null, null, '{}', 'count.cancelled:' || s.id);
 end $$;

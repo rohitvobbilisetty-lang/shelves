@@ -1,26 +1,96 @@
 @import "tailwindcss";
 
+/*
+  SHELVES — design tokens
+  Back-of-house stainless steel, kitchen-label type, GULP ink + orange.
+  Orange is reserved for the primary action and live state. Discrepancy direction is
+  encoded twice: colour (shortfall red / surplus blue) and an explicit +/− sign.
+*/
+@theme {
+  --color-steel: #e6e9e8;        /* app ground */
+  --color-steel-2: #d9dedc;      /* pressed / hover ground */
+  --color-plate: #f6f7f6;        /* raised surfaces: sheets, inputs */
+  --color-white: #ffffff;
+  --color-ink: #0e0d0b;          /* GULP ink */
+  --color-ink-2: #3f4442;        /* secondary text: 9.6:1 on steel */
+  --color-ink-3: #5f6563;        /* tertiary text: 5.4:1 on steel */
+  --color-line: #c4cbc8;
+  --color-line-2: #a9b1ae;
+  --color-orange: #eb450d;       /* GULP orange: actions, live */
+  --color-orange-deep: #b23204;  /* orange text on light ground */
+  --color-orange-wash: #fde4d8;
+  --color-short: #a3200f;        /* shortfall / loss */
+  --color-short-wash: #f8dcd5;
+  --color-surplus: #1c64a8;      /* surplus / gain */
+  --color-surplus-wash: #d7e7f1;
+  --color-hold: #8a5300;         /* waiting for approval */
+  --color-hold-wash: #f6e6c6;
+  --color-ok: #24613a;
+  --color-ok-wash: #d6eadb;
+
+  --font-sans: var(--font-archivo), ui-sans-serif, system-ui, sans-serif;
+
+  --radius-tile: 14px;
+  --radius-field: 10px;
+}
+
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  color-scheme: light;
+  background: var(--color-steel);
+  color: var(--color-ink);
 }
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
-}
-
+html { -webkit-text-size-adjust: 100%; }
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  font-family: var(--font-sans);
+  font-size: 16px;
+  line-height: 1.45;
+  font-variant-numeric: tabular-nums;
+  -webkit-font-smoothing: antialiased;
 }
+
+/* Type registers. One family (Archivo); width does the talking. */
+.t-shout {            /* the three verbs, page titles */
+  font-stretch: 62%;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  line-height: 0.92;
+}
+.t-title {
+  font-stretch: 75%;
+  font-weight: 750;
+  letter-spacing: -0.005em;
+  line-height: 1.05;
+}
+.t-label {            /* the kitchen-tape label: expanded, small, sentence case */
+  font-stretch: 112%;
+  font-weight: 600;
+  font-size: 0.8125rem;
+  letter-spacing: 0.01em;
+}
+.t-num {
+  font-stretch: 87%;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+:focus-visible {
+  outline: 3px solid var(--color-orange);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+
+/* number fields: no spinners, they slow counting down */
+input[type="number"]::-webkit-outer-spin-button,
+input[type="number"]::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+input[type="number"] { -moz-appearance: textfield; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+}
+
+/* sheet / drawer entrance — answers the tap that opened it */
+@keyframes sheet-in { from { transform: translateY(24px); opacity: 0; } to { transform: none; opacity: 1; } }
+.sheet-in { animation: sheet-in 180ms cubic-bezier(.2,.8,.2,1); }
+@keyframes drawer-in { from { transform: translateX(32px); opacity: 0; } to { transform: none; opacity: 1; } }
+.drawer-in { animation: drawer-in 180ms cubic-bezier(.2,.8,.2,1); }

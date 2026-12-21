@@ -122,7 +122,7 @@ declare v_changes jsonb := '{}'; k text;
 begin
   if tg_op = 'INSERT' then
     perform app.log_activity(new.org_id, null, null, auth.uid(), 'catalogue.item_created', 'catalogue',
-      'New item · ' || new.name, new.sku, 'info', new.status, 'item', new.id, array[new.id], null, null,
+      'New item: ' || new.name, new.sku, 'info', new.status, 'item', new.id, array[new.id], null, null,
       jsonb_build_object('sku', new.sku), 'item.created:' || new.id);
     return new;
   end if;
@@ -139,8 +139,10 @@ begin
      and (old.purchase_price is null or old.purchase_price = 0
           or abs(new.purchase_price - old.purchase_price) / old.purchase_price >= 0.02) then
     perform app.log_activity(new.org_id, null, null, auth.uid(), 'supplier.price_changed', 'supplier',
-      'Price change · ' || new.name,
-      coalesce(old.purchase_price::text, '—') || ' → ' || coalesce(new.purchase_price::text, '—') || ' per ' || new.purchase_unit,
+      'Price change: ' || new.name,
+      app.fmt_money(new.org_id, old.purchase_price) || ' → ' || app.fmt_money(new.org_id, new.purchase_price) || ' per ' || new.purchase_unit
+        || case when old.purchase_price > 0 then ' (' || case when new.purchase_price > old.purchase_price then '+' else '' end
+             || round((new.purchase_price - old.purchase_price) / old.purchase_price * 100, 1) || '%)' else '' end,
       case when old.purchase_price > 0 and abs(new.purchase_price - old.purchase_price) / old.purchase_price >= 0.15
            then 'warning' else 'info' end::public.activity_severity,
       null, 'item', new.id, array[new.id], null, null,
@@ -150,7 +152,7 @@ begin
   if v_changes <> '{}' then
     perform app.log_activity(new.org_id, null, null, auth.uid(),
       case when old.status <> new.status and new.status = 'archived' then 'catalogue.item_archived' else 'catalogue.item_updated' end,
-      'catalogue', 'Item updated · ' || new.name,
+      'catalogue', 'Item updated: ' || new.name,
       (select string_agg(replace(key, '_', ' '), ', ') from jsonb_object_keys(v_changes) key),
       'info', new.status, 'item', new.id, array[new.id], null, null, jsonb_build_object('changes', v_changes),
       'item.updated:' || new.id || ':' || extract(epoch from clock_timestamp()));
@@ -165,7 +167,7 @@ language plpgsql security definer set search_path = public, pg_temp as $$
 begin
   perform app.log_activity(new.org_id, null, null, auth.uid(),
     case when tg_op = 'INSERT' then 'supplier.created' else 'supplier.updated' end, 'supplier',
-    case when tg_op = 'INSERT' then 'New supplier · ' else 'Supplier updated · ' end || new.name,
+    case when tg_op = 'INSERT' then 'New supplier: ' else 'Supplier updated: ' end || new.name,
     null, 'info', null, 'supplier', new.id, '{}', null, null, '{}',
     'supplier:' || new.id || ':' || extract(epoch from clock_timestamp()));
   return new;
@@ -201,7 +203,7 @@ begin
     (v_org, 'Equipment', 'equipment');
   perform app.seed_notification_rules(v_org);
   perform app.log_activity(v_org, null, null, auth.uid(), 'organisation.created', 'organisation',
-    'Organisation created · ' || trim(p_name), null, 'info', null, 'organisation', v_org, '{}', null, null,
+    'Organisation created: ' || trim(p_name), null, 'info', null, 'organisation', v_org, '{}', null, null,
     jsonb_build_object('currency', upper(coalesce(p_currency, 'INR'))), 'org.created:' || v_org);
   return v_org;
 end $$;
@@ -226,7 +228,7 @@ begin
   values (p_org, v_user, p_role, p_outlet, p_department, p_can_receive, p_can_approve, auth.uid())
   on conflict do nothing returning id into v_id;
   perform app.log_activity(p_org, p_outlet, p_department, auth.uid(), 'organisation.member_added', 'organisation',
-    'Member added · ' || p_email, replace(p_role::text, '_', ' '), 'info', null, 'membership', v_id, '{}', null, null,
+    'Member added: ' || p_email, replace(p_role::text, '_', ' '), 'info', null, 'membership', v_id, '{}', null, null,
     '{}', 'member:' || coalesce(v_id::text, gen_random_uuid()::text));
   return v_id;
 end $$;

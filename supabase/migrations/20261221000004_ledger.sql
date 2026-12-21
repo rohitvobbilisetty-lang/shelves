@@ -199,7 +199,7 @@ begin
 
   perform app.log_activity(m.org_id, m.outlet_id, m.department_id, auth.uid(),
     'adjustment.reversed', 'adjustment',
-    'Reversed ' || replace(m.movement_type::text, '_', ' ') || ' · ' || v_item,
+    'Reversed ' || replace(m.movement_type::text, '_', ' ') || ' of ' || v_item,
     p_reason, 'notice', 'posted', 'movement', r.id, array[m.item_id], r.id, null,
     jsonb_build_object('reversed_movement_id', m.id, 'qty', r.qty, 'qty_before', r.qty_before,
                        'qty_after', r.qty_after, 'value', r.total_value),
