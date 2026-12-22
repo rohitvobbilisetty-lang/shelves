@@ -4,8 +4,10 @@ import { requireSession, ROLE_LABEL } from "@/lib/session";
 import { supabaseServer } from "@/lib/supabase/server";
 import { CURRENCIES } from "@/lib/format";
 import { Chip, PageHead } from "@/components/ui";
+import { HandoverForm } from "@/components/handover";
+import { displayLogin } from "@/lib/login-id";
 import { ActionForm, field } from "./form";
-import { addDepartment, addItem, addLocation, addOutlet, addPerson, addSupplier, saveBusiness, saveRule } from "./actions";
+import { addDepartment, addItem, addLocation, addOutlet, addPerson, addSupplier, removePerson, resetPersonPassword, saveBusiness, saveRule } from "./actions";
 
 export const metadata = { title: "Settings" };
 const TABS = [["business", "Business"], ["structure", "Outlets and departments"], ["people", "People"], ["catalogue", "Items and suppliers"], ["alerts", "Alerts"]] as const;
@@ -45,7 +47,7 @@ export default async function Settings({ searchParams }: { searchParams: Promise
       )}
 
       {tab === "structure" && <Structure orgId={s.org.id} />}
-      {tab === "people" && <People orgId={s.org.id} isOwner={s.isOwner} />}
+      {tab === "people" && <People orgId={s.org.id} isOwner={s.isOwner} me={s.userId} />}
       {tab === "catalogue" && <Catalogue orgId={s.org.id} />}
       {tab === "alerts" && <Alerts orgId={s.org.id} />}
     </div>
@@ -99,43 +101,61 @@ export default async function Settings({ searchParams }: { searchParams: Promise
     );
   }
 
-  async function People({ orgId, isOwner }: { orgId: string; isOwner: boolean }) {
+  async function People({ orgId, isOwner, me }: { orgId: string; isOwner: boolean; me: string }) {
     const [{ data: members }, { data: depts }] = await Promise.all([
-      supabase.from("memberships").select("id, role, can_receive, can_approve, outlet_id, department_id, is_active, profiles!membership_profile(full_name, email), outlets(name), departments(name)").eq("org_id", orgId).order("role"),
+      supabase.from("memberships").select("id, user_id, role, can_receive, can_approve, outlet_id, department_id, is_active, profiles!membership_profile(full_name, email), outlets(name), departments(name)").eq("org_id", orgId).order("role"),
       supabase.from("departments").select("id, name, outlet_id, outlets(name)").eq("org_id", orgId).order("name"),
     ]);
-    type M = { id: string; role: keyof typeof ROLE_LABEL; can_receive: boolean; can_approve: boolean; is_active: boolean; profiles: { full_name: string; email: string } | null; outlets: { name: string } | null; departments: { name: string } | null };
+    type M = { id: string; user_id: string; role: keyof typeof ROLE_LABEL; can_receive: boolean; can_approve: boolean; is_active: boolean; profiles: { full_name: string; email: string } | null; outlets: { name: string } | null; departments: { name: string } | null };
     return (
       <div className="space-y-10">
         <table className="w-full text-left text-[15px]">
-          <thead className="t-label text-ink-3"><tr className="border-b border-line"><th className="py-2 font-semibold">Person</th><th className="py-2 font-semibold">Role</th><th className="py-2 font-semibold">Covers</th><th className="py-2 font-semibold hidden sm:table-cell">Can also</th></tr></thead>
+          <thead className="t-label text-ink-3"><tr className="border-b border-line"><th className="py-2 font-semibold">Person</th><th className="py-2 font-semibold">Role</th><th className="py-2 font-semibold">Covers</th><th className="py-2 font-semibold hidden sm:table-cell">Can also</th><th className="py-2"><span className="sr-only">Login</span></th></tr></thead>
           <tbody className="divide-y divide-line">
             {((members ?? []) as unknown as M[]).filter((m) => m.is_active).map((m) => (
-              <tr key={m.id}>
-                <td className="py-2.5"><span className="font-semibold">{m.profiles?.full_name}</span><span className="block text-sm text-ink-3">{m.profiles?.email}</span></td>
+              <tr key={m.id} className="align-top">
+                <td className="py-2.5"><span className="font-semibold">{m.profiles?.full_name}</span><span className="block text-sm text-ink-3">{displayLogin(m.profiles?.email)}</span></td>
                 <td className="py-2.5">{ROLE_LABEL[m.role]}</td>
                 <td className="py-2.5 text-ink-2">{m.departments?.name ?? m.outlets?.name ?? "Every outlet"}</td>
                 <td className="py-2.5 text-ink-2 hidden sm:table-cell">{[m.can_receive && "Receive deliveries", m.can_approve && "Approve losses"].filter(Boolean).join(", ") || "—"}</td>
+                <td className="py-2.5 text-right">
+                  {m.user_id !== me && (isOwner || m.role !== "owner") && (
+                    <details className="inline-block text-left">
+                      <summary className="cursor-pointer text-sm underline underline-offset-4 text-ink-2">Login</summary>
+                      <div className="mt-2 w-64 space-y-2">
+                        <HandoverForm action={resetPersonPassword} submit="Reset password" tone="outline" confirm={`Make a new password for ${m.profiles?.full_name}? Their current one stops working.`}>
+                          <input type="hidden" name="user" value={m.user_id} />
+                        </HandoverForm>
+                        <HandoverForm action={removePerson} submit="Remove access" tone="outline" confirm={`Remove ${m.profiles?.full_name} from this business? They won't be able to sign in to it. Their past counts and reports stay.`}>
+                          <input type="hidden" name="user" value={m.user_id} />
+                        </HandoverForm>
+                      </div>
+                    </details>
+                  )}
+                </td>
               </tr>
             ))}
           </tbody>
         </table>
         <section className="rounded-tile border border-line-2 bg-plate p-5">
           <h2 className="t-title text-xl">Add someone</h2>
-          <p className="text-ink-2 text-[15px]">They sign up with their email first; then add them here with what they look after.</p>
-          <ActionForm action={addPerson} submit="Add person" className="mt-3 grid gap-4 sm:grid-cols-3">
-            <label className={label}>Email<input name="email" type="email" required className={field} /></label>
+          <p className="text-ink-2 text-[15px]">Make them a login here. You get a one-time password to give them; they choose their own when they first sign in. No email needed.</p>
+          <HandoverForm action={addPerson} submit="Create login" className="mt-3 grid gap-4 sm:grid-cols-3">
+            <label className={label}>Name<input name="name" required className={field} placeholder="e.g. Priya Nair" /></label>
+            <label className={label}>Login ID<input name="login" required autoCapitalize="none" spellCheck={false} className={field} placeholder="e.g. priya.kaapi" /></label>
             <label className={label}>Role<select name="role" className={field} defaultValue="staff">
               {(Object.keys(ROLE_LABEL) as (keyof typeof ROLE_LABEL)[]).filter((r) => isOwner || r !== "owner").map((r) => <option key={r} value={r}>{ROLE_LABEL[r]}</option>)}
             </select></label>
-            <label className={label}>Looks after<select name="scope" className={field}>
-              <option value="org:">Everything</option>
-              {[...new Map((depts ?? []).map((d) => [d.outlet_id, (d as unknown as { outlets: { name: string } }).outlets.name])).entries()].map(([id, n]) => <option key={id} value={`outlet:${id}`}>All of {n}</option>)}
+            <label className={`${label} sm:col-span-2`}>Looks after<select name="scope" className={field}>
               {(depts ?? []).map((d) => <option key={d.id} value={`dept:${d.id}`}>{d.name}, {(d as unknown as { outlets: { name: string } }).outlets.name}</option>)}
+              {[...new Map((depts ?? []).map((d) => [d.outlet_id, (d as unknown as { outlets: { name: string } }).outlets.name])).entries()].map(([id, n]) => <option key={id} value={`outlet:${id}`}>All of {n}</option>)}
+              <option value="org:">Everything</option>
             </select></label>
-            <label className="flex items-center gap-2"><input type="checkbox" name="receive" className="size-4 accent-[var(--color-orange)]" /> Can receive deliveries</label>
-            <label className="flex items-center gap-2"><input type="checkbox" name="approve" className="size-4 accent-[var(--color-orange)]" /> Can approve losses</label>
-          </ActionForm>
+            <div className="space-y-2 pt-6">
+              <label className="flex items-center gap-2"><input type="checkbox" name="receive" className="size-4 accent-[var(--color-orange)]" /> Can receive deliveries</label>
+              <label className="flex items-center gap-2"><input type="checkbox" name="approve" className="size-4 accent-[var(--color-orange)]" /> Can approve losses</label>
+            </div>
+          </HandoverForm>
         </section>
       </div>
     );

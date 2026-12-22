@@ -4,8 +4,10 @@ import { z } from "zod";
 import { requireSession } from "@/lib/session";
 import { supabaseServer } from "@/lib/supabase/server";
 import { CURRENCIES } from "@/lib/format";
+import { createLogin, deleteLogin, resetPassword } from "@/lib/accounts";
+import { displayLogin, toAuthEmail } from "@/lib/login-id";
 
-export type FormState = { error?: string; ok?: string } | null;
+export type FormState = { error?: string; ok?: string; handover?: { name: string; login: string; password: string } } | null;
 const done = (ok: string): FormState => { revalidatePath("/", "layout"); return { ok }; };
 const text = (max: number) => z.string().trim().min(1).max(max);
 const optNum = z.union([z.literal("").transform(() => null), z.coerce.number().nonnegative()]).nullable();
@@ -64,18 +66,49 @@ export async function addLocation(_: FormState, f: FormData): Promise<FormState>
 export async function addPerson(_: FormState, f: FormData): Promise<FormState> {
   const { s, supabase } = await admin();
   const p = z.object({
-    email: z.email(), role: z.enum(["owner", "manager", "outlet_manager", "department_manager", "staff"]),
+    name: z.string().trim().min(2).max(80), login: z.string().trim().min(3).max(120),
+    role: z.enum(["owner", "manager", "outlet_manager", "department_manager", "staff"]),
     scope: z.string(), receive: z.string().optional(), approve: z.string().optional(),
   }).safeParse(Object.fromEntries(f));
-  if (!p.success) return { error: "Enter their email address and choose a role." };
+  if (!p.success) return { error: "Enter their name and a login ID, and choose a role." };
   const [kind, id] = p.data.scope.split(":");
+  const outlet = kind === "outlet" ? id : null, department = kind === "dept" ? id : null;
+  if ((p.data.role === "staff" || p.data.role === "department_manager") && !department) return { error: "A team member or department manager looks after one department. Choose it under Looks after." };
+  if (p.data.role === "outlet_manager" && !outlet) return { error: "An outlet manager looks after one outlet. Choose All of … under Looks after." };
+  if (p.data.role === "owner" && kind !== "org") return { error: "An owner looks after everything." };
+  // permission first, so nobody can create logins they could not then use
+  const { data: allowed } = await supabase.rpc("can_add_person", { p_org: s.org.id, p_role: p.data.role, p_outlet: outlet, p_department: department });
+  if (!allowed) return { error: "You can only add people inside what you look after." };
+  const login = await createLogin(p.data.login, p.data.name);
+  if ("error" in login) return { error: login.error };
   const { error } = await supabase.rpc("add_member", {
-    p_org: s.org.id, p_email: p.data.email, p_role: p.data.role,
-    p_outlet: kind === "outlet" ? id : null, p_department: kind === "dept" ? id : null,
+    p_org: s.org.id, p_email: toAuthEmail(p.data.login), p_role: p.data.role, p_outlet: outlet, p_department: department,
     p_can_receive: p.data.receive === "on", p_can_approve: p.data.approve === "on",
   });
-  if (error) return { error: /no account|no user|sign up/i.test(error.message) ? "They need to create a SHELVES account with that email first, then you can add them." : error.message };
-  return done(`${p.data.email} added.`);
+  if (error) { await deleteLogin(login.userId); return { error: error.message }; }
+  revalidatePath("/settings");
+  return { ok: `${p.data.name} added.`, handover: { name: p.data.name, login: displayLogin(toAuthEmail(p.data.login)), password: login.password } };
+}
+
+export async function resetPersonPassword(_: FormState, f: FormData): Promise<FormState> {
+  const { s, supabase } = await admin();
+  const user = z.uuid().safeParse(f.get("user"));
+  if (!user.success) return { error: "Choose a person." };
+  const { data: allowed } = await supabase.rpc("can_manage_person", { p_org: s.org.id, p_user: user.data });
+  if (!allowed) return { error: "You can't reset this person's password. Ask the owner." };
+  const { data: prof } = await supabase.from("profiles").select("full_name, email").eq("id", user.data).single();
+  const r = await resetPassword(user.data);
+  if ("error" in r) return { error: r.error };
+  return { ok: "New password made.", handover: { name: prof?.full_name ?? "them", login: displayLogin(prof?.email), password: r.password } };
+}
+
+export async function removePerson(_: FormState, f: FormData): Promise<FormState> {
+  const { s, supabase } = await admin();
+  const user = z.uuid().safeParse(f.get("user"));
+  if (!user.success) return { error: "Choose a person." };
+  const { error } = await supabase.rpc("remove_person", { p_org: s.org.id, p_user: user.data });
+  if (error) return { error: /can't remove/i.test(error.message) ? "You can't remove this person. Ask the owner." : error.message };
+  return done("Access removed.");
 }
 
 const UNIT = z.string().trim().min(1).max(16);

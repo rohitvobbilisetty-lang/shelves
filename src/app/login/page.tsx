@@ -2,8 +2,8 @@ import { LoginForm } from "./login-form";
 
 export const metadata = { title: "Sign in" };
 
-export default async function LoginPage({ searchParams }: { searchParams: Promise<{ next?: string; mode?: string }> }) {
-  const { next, mode } = await searchParams;
+export default async function LoginPage({ searchParams }: { searchParams: Promise<{ next?: string }> }) {
+  const { next } = await searchParams;
   return (
     <main className="min-h-dvh grid lg:grid-cols-[1.1fr_1fr]">
       <section className="bg-ink text-steel px-6 py-10 lg:p-16 flex flex-col justify-between gap-12">
@@ -21,7 +21,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
         </div>
       </section>
       <section className="px-6 py-10 lg:p-16 flex items-center">
-        <LoginForm next={next ?? "/"} initialMode={mode === "signup" ? "signup" : "signin"} />
+        <LoginForm next={next ?? "/"} demo={process.env.SHELVES_DEMO_LOGINS === "1"} />
       </section>
     </main>
   );

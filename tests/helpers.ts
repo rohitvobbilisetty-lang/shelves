@@ -69,6 +69,16 @@ export function makeQ(c: Client): Q {
   };
 }
 
+/** A user who may create cafés and change licences (the person selling SHELVES). */
+let platform: { id: string; email: string } | null = null;
+export async function platformAdmin(c: Client) {
+  if (!platform) {
+    platform = await makeUser("platform");
+    await c.query("insert into public.platform_admins (user_id) values ($1)", [platform.id]);
+  }
+  return platform;
+}
+
 /** A small organisation: one outlet, Coffee + Kitchen, an owner, a manager, two baristas, a chef. */
 export async function makeOrg(c: Client, opts: { threshold?: number } = {}) {
   const owner = await makeUser("owner");
@@ -76,8 +86,9 @@ export async function makeOrg(c: Client, opts: { threshold?: number } = {}) {
   const barista = await makeUser("barista");
   const barista2 = await makeUser("barista2");
   const chef = await makeUser("chef");
+  const org = await asUser(c, (await platformAdmin(c)).id, (q) =>
+    q.val("select public.create_organisation('Test Café','INR','Main',array['Coffee','Kitchen'],$1)", [owner.id]));
   const ids = await asUser(c, owner.id, async (q) => {
-    const org = await q.val("select public.create_organisation('Test Café','INR','Main',array['Coffee','Kitchen'])");
     if (opts.threshold !== undefined) await q.rows("update organisations set incident_approval_threshold=$2 where id=$1", [org, opts.threshold]);
     const outlet = await q.val("select id from outlets where org_id=$1", [org]);
     const coffee = await q.val("select id from departments where org_id=$1 and name='Coffee'", [org]);

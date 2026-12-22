@@ -11,6 +11,8 @@ export const users = [
   { key: "floor", email: "floor@kaapi.example", name: "Sana Sheikh" },
   { key: "housekeeping", email: "housekeeping@kaapi.example", name: "Joseph D'Souza" },
   { key: "kiosk", email: "kiosk@kaapi.example", name: "Kavya Iyer" },
+  // the person who sells SHELVES licences: creates cafés and their owner logins
+  { key: "admin", email: "admin@shelves.example", name: "SHELVES admin" },
 ] as const;
 
 export type DeptKey = "coffee" | "kitchen" | "floor" | "housekeeping" | "kiosk";

@@ -119,6 +119,7 @@ async function main() {
     if (error) throw error;
     uid[u.key] = data.user.id;
   }
+  await q("insert into public.platform_admins (user_id) values ($1)", [uid.admin]);
   console.log("✓ users");
 
   // ---- organisation & structure --------------------------------------------
@@ -128,9 +129,12 @@ async function main() {
     items: {} as Record<string, string>, sp: {} as Record<string, string>,
   };
 
-  await step(32, 9, 0, () => as("owner", async () => {
+  // SHELVES creates the café and hands its owner a login; the owner sets everything else up
+  await step(32, 8, 30, () => as("admin", async () => {
     ids.org = (await one<{ id: string }>(
-      "select public.create_organisation('Kaapi House', 'INR', 'Indiranagar', array['Coffee','Kitchen','Floor','Housekeeping']) id")).id;
+      "select public.create_organisation('Kaapi House', 'INR', 'Indiranagar', array['Coffee','Kitchen','Floor','Housekeeping'], $1) id", [uid.owner])).id;
+  }));
+  await step(32, 9, 0, () => as("owner", async () => {
     ids.outlets.indiranagar = (await one<{ id: string }>("select id from outlets where org_id=$1", [ids.org])).id;
     await q("update outlets set code='IND', address='12th Main, HAL 2nd Stage, Indiranagar, Bengaluru' where id=$1", [ids.outlets.indiranagar]);
     ids.outlets.hsr = (await one<{ id: string }>(

@@ -8,6 +8,7 @@
     "start": "next start",
     "lint": "eslint",
     "seed": "tsx scripts/seed.ts",
+    "make-admin": "tsx scripts/make-admin.ts",
     "test": "vitest run",
     "db:reset": "supabase db reset && tsx scripts/seed.ts"
   },

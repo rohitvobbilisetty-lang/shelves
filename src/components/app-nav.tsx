@@ -46,7 +46,10 @@ export function AppNav(p: Props) {
         <div className="mt-auto px-2">
           <p className="font-semibold">{p.userName}</p>
           <p className="text-sm text-ink-3">{ROLE_LABELS[p.role]}</p>
-          <form action={signOut}><button className="mt-3 text-sm text-ink-2 underline underline-offset-4">Sign out</button></form>
+          <div className="mt-3 flex gap-4 text-sm text-ink-2">
+            <form action={signOut}><button className="underline underline-offset-4">Sign out</button></form>
+            <Link href="/account/password" className="underline underline-offset-4">Change password</Link>
+          </div>
         </div>
       </aside>
 
@@ -65,6 +68,7 @@ export function AppNav(p: Props) {
             <p className="px-2 pt-1 font-semibold">{p.userName}</p>
             <p className="px-2 pb-2 text-sm text-ink-3">{ROLE_LABELS[p.role]}</p>
             {p.isManagement && <Link href="/settings" className="block rounded-md px-2 py-2 hover:bg-steel">Settings</Link>}
+            <Link href="/account/password" className="block rounded-md px-2 py-2 hover:bg-steel">Change password</Link>
             <form action={signOut}><button className="w-full text-left rounded-md px-2 py-2 hover:bg-steel">Sign out</button></form>
           </div>
         </details>

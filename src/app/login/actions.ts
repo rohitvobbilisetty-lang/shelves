@@ -1,27 +1,19 @@
 "use server";
 import { redirect } from "next/navigation";
 import { supabaseServer } from "@/lib/supabase/server";
+import { toAuthEmail } from "@/lib/login-id";
 
 export async function signIn(_: unknown, form: FormData) {
-  const email = String(form.get("email") ?? "").trim();
+  const login = String(form.get("login") ?? "");
   const password = String(form.get("password") ?? "");
   const next = String(form.get("next") ?? "/");
-  if (!email || !password) return { error: "Enter your email and password." };
+  const email = toAuthEmail(login);
+  if (!login.trim() || !password) return { error: "Enter your login ID and password." };
   const supabase = await supabaseServer();
-  const { error } = await supabase.auth.signInWithPassword({ email, password });
-  if (error) return { error: "That email and password don't match an account." };
+  const { data, error } = email ? await supabase.auth.signInWithPassword({ email, password }) : { data: null, error: true };
+  if (error || !data?.user) return { error: "That login ID and password don't match. Check with whoever gave you your login." };
+  if (data.user.user_metadata?.must_change_password) redirect("/account/password");
   redirect(next.startsWith("/") && !next.startsWith("//") ? next : "/");
-}
-
-export async function signUp(_: unknown, form: FormData) {
-  const email = String(form.get("email") ?? "").trim();
-  const password = String(form.get("password") ?? "");
-  const name = String(form.get("name") ?? "").trim();
-  if (!email || password.length < 8 || !name) return { error: "Enter your name, email and a password of at least 8 characters." };
-  const supabase = await supabaseServer();
-  const { error } = await supabase.auth.signUp({ email, password, options: { data: { full_name: name } } });
-  if (error) return { error: error.message };
-  redirect("/onboarding");
 }
 
 export async function signOut() {

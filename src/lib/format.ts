@@ -13,6 +13,13 @@ export const CURRENCIES = [
   { code: "JPY", label: "Japanese yen", locale: "ja-JP" },
 ] as const;
 
+/** Time zones offered when creating a café; licence dates and "today" follow the café's own clock. */
+export const TIMEZONES = [
+  ["Asia/Kolkata", "India"], ["Asia/Dubai", "UAE"], ["Asia/Colombo", "Sri Lanka"], ["Asia/Singapore", "Singapore"],
+  ["Asia/Bangkok", "Thailand"], ["Asia/Tokyo", "Japan"], ["Australia/Sydney", "Sydney"], ["Europe/London", "UK"],
+  ["Europe/Paris", "Central Europe"], ["America/New_York", "US Eastern"], ["America/Los_Angeles", "US Pacific"],
+] as const;
+
 export interface MoneyFormat { currency: string; locale: string }
 
 export function money(value: number | string | null | undefined, f: MoneyFormat, opts: { compact?: boolean; sign?: boolean; decimals?: number } = {}) {

@@ -31,10 +31,11 @@ npm run dev        # http://localhost:3000
 
 ### Demo logins
 
-The demo business is Kaapi House in Bengaluru, priced in rupees. It has a full café in Indiranagar (Coffee, Kitchen, Floor and Housekeeping departments) and a coffee kiosk in HSR Layout. The seed script also creates about a month of deliveries, counts, wastage and price changes. Every demo account uses the password `shelves-demo`.
+The demo business is Kaapi House in Bengaluru, priced in rupees. It has a full café in Indiranagar (Coffee, Kitchen, Floor and Housekeeping departments) and a coffee kiosk in HSR Layout. The seed script also creates about a month of deliveries, counts, wastage and price changes. Every demo account uses the password `shelves-demo`. Set `SHELVES_DEMO_LOGINS=1` in `.env.local` to show one-tap shortcuts for them on the sign-in page.
 
-| Email | Who |
+| Login | Who |
 |---|---|
+| admin@shelves.example | SHELVES admin: creates cafés, owner logins and licences at `/admin` |
 | owner@kaapi.example | Meera, owner: sees everything, sets things up |
 | manager@kaapi.example | Arjun, Indiranagar outlet manager: approves losses, receives |
 | barista@kaapi.example | Priya, Coffee: counts, reports and receives for her department |
@@ -43,7 +44,25 @@ The demo business is Kaapi House in Bengaluru, priced in rupees. It has a full c
 | housekeeping@kaapi.example | Joseph, Housekeeping |
 | kiosk@kaapi.example | Kavya, HSR kiosk |
 
-To start your own business instead, choose "Create an account" on the sign-in page. You'll be taken through a short setup: name, first outlet, currency and departments.
+## Selling licences
+
+Nobody can sign up on their own. A café buys a licence, and you hand its owner a login.
+
+1. **Make yourself an admin once:** `npm run make-admin -- <your login ID or email> "Your Name"`. It prints a one-time password.
+2. **Create a café** at `/admin`: business name, first outlet, currency, time zone, departments, the owner's name and login ID, and an optional "licensed until" date. You get a one-time password to give the owner.
+3. **The owner signs in** and must choose their own password before anything else. They then add their items, and create logins for their own staff under Settings, then People. Staff need no email address: a login ID such as `priya.kaapi` is enough.
+4. **If a café stops paying,** suspend it at `/admin`, or let its date pass. Everyone in it is locked out at once, and the database returns none of its data, but nothing is deleted. Reactivating brings everything back.
+5. **Forgotten passwords:** owners and managers reset their own staff's passwords under People. You can reset anyone's, including the owner's, from the café's page in `/admin`. Each reset gives a new one-time password.
+
+The rules are enforced in the database, not just hidden in the app:
+
+- Only platform admins can create a café or change a licence.
+- Every access check also requires a live licence.
+- Owners manage everyone; managers manage only people inside their own outlet or department, and never owners.
+
+Login IDs are stored as addresses under the reserved `.invalid` domain, which can never receive email. Real email addresses work as login IDs too.
+
+**In production,** also switch off sign-ups in your Supabase project: in its Authentication settings, turn off "Allow new users to sign up". The app has no sign-up page, but Supabase would otherwise still accept sign-ups made directly against its API. (Locally this is `enable_signup: false` in `supabase/config.jsonc`.) Such an account would see nothing anyway, since it belongs to no café.
 
 ### Reading invoices with Claude
 
@@ -73,6 +92,7 @@ Every one of those steps is checked again in the database.
 
 - **Next.js 16** (App Router, server actions), **TypeScript** and **Tailwind 4**. It installs as a PWA.
 - **Supabase**: Postgres, Auth and Storage. Invoice files live in a private bucket, one folder per organisation.
+- **Licences** on each café, checked by the same database functions that check roles.
 - **Row-level security on every table.** The browser never writes stock, values, approvals or activity directly. Those go through `SECURITY DEFINER` functions, which check the caller's role and work out quantities and money themselves.
 
 Structure: **Organisation → Outlet → Department → Location → Item**. A *stock point* is one item kept in one location, and it holds the balance and the weighted average cost.
@@ -140,3 +160,4 @@ npm run db:reset
 - Full offline mode. Counts survive a dropped connection, but nothing else does.
 - Recipe-based theoretical usage.
 - Supplier ordering by email.
+- Billing. Licences are sold outside the app; SHELVES only records whether a café is licensed and until when.
